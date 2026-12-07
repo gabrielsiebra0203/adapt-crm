@@ -10,6 +10,20 @@ organização de equipes e acompanhamento de resultados.
 ![Firebase](https://img.shields.io/badge/Firebase-FFCA28?logo=firebase&logoColor=black)
 ![Chart.js](https://img.shields.io/badge/Chart.js-FF6384?logo=chartdotjs&logoColor=white)
 
+![Portfolio CI](https://github.com/gabrielsiebra0203/adapt-crm/actions/workflows/ci.yml/badge.svg?branch=main)
+![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white)
+![GitHub Pages](https://img.shields.io/badge/GitHub%20Pages-222222?logo=github&logoColor=white)
+
+## 🌐 Demonstração online
+
+**[Acessar o Adapt CRM — Live Demo](https://gabrielsiebra0203.github.io/adapt-crm/)**
+
+Explore o sistema diretamente pelo navegador, sem instalação
+ou configuração de banco de dados.
+
+A demonstração utiliza dados fictícios e é destinada
+exclusivamente à apresentação das funcionalidades.
+
 ## 📌 Sobre o projeto
 
 O Adapt CRM foi desenvolvido para atender às necessidades
@@ -67,6 +81,9 @@ a configuração original do Firebase de produção.
 | Cloud Firestore | Integração de persistência de dados |
 | Chart.js | Visualização de indicadores |
 | Git | Controle de versão |
+| Python / unittest | Testes automatizados |
+| GitHub Actions | Integração contínua e deployment |
+| GitHub Pages | Hospedagem da demonstração |
 
 ## 🏗️ Arquitetura
 
@@ -156,13 +173,24 @@ Os testes verificam a integridade da versão demonstrativa,
 mas não substituem testes funcionais no navegador nem
 uma auditoria completa de segurança.
 
+## 🚀 Publicação e integração contínua
+
+O projeto utiliza dois workflows independentes:
+
+- `ci.yml`: execução automatizada dos testes.
+- `pages.yml`: preparação e publicação da demonstração.
+
+O deployment é dividido em dois jobs (`build` e `deploy`),
+garantindo que a publicação seja iniciada somente após
+a conclusão bem-sucedida da preparação do artefato.
+
 ## 📈 Melhorias futuras
 
 - Modularização do JavaScript.
 - Ampliação da cobertura de testes automatizados.
 - Documentação detalhada das regras de negócio.
 - Melhorias de acessibilidade.
-- Integração contínua com GitHub Actions.
+- Ampliação dos testes funcionais no navegador.
 
 ## 👨‍💻 Desenvolvedor
 
