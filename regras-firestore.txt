@@ -1,0 +1,146 @@
+rules_version = '2';
+// Adapt CRM — regras de segurança do banco de dados (Firestore)
+// Proprietário e diretor: tudo. Gerente: só a equipe dele. Corretor: só a própria carteira.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signed() { return request.auth != null; }
+    function meuEmail() { return request.auth.token.get('email', '').lower(); }
+    function dono() { return signed() && meuEmail() == 'proprietario@example.com'; }
+    function pPath() { return /databases/$(database)/documents/perfis/$(request.auth.uid); }
+    function temP() { return signed() && exists(pPath()); }
+    function p() { return get(pPath()).data; }
+    function ativo() { return dono() || (temP() && p().ativo == true); }
+    function admin() { return dono() || (ativo() && p().cargo in ['proprietario', 'diretor']); }
+    function gerente() { return !dono() && ativo() && p().cargo == 'gerente'; }
+    function cor(cid) { return get(/databases/$(database)/documents/corretores/$(cid)).data; }
+    function corExiste(cid) { return exists(/databases/$(database)/documents/corretores/$(cid)); }
+    function daEquipe(cid) { return gerente() && corExiste(cid) && cor(cid).get('equipeId', '') in p().equipes; }
+    function meu(cid) { return ativo() && temP() && p().cid == cid; }
+    function cfg() { return get(/databases/$(database)/documents/config/geral).data; }
+    function gerenteCaixa() { return gerente() && cfg().get('perm', {}).get('gCaixa', false) == true; }
+    function soCorretorDaEquipe(d) { return d.get('perfil', 'Corretor') == 'Corretor' && d.get('equipeId', '') in p().equipes; }
+
+    // Perfil de acesso de cada usuário (ligado ao login)
+    match /perfis/{uid} {
+      allow read: if (signed() && request.auth.uid == uid) || admin();
+      allow create: if admin()
+        || (signed() && request.auth.uid == uid && dono() && request.resource.data.cargo == 'proprietario')
+        || (signed() && request.auth.uid == uid && conviteOk());
+      allow update: if admin()
+        || (gerente() && resource.data.cargo == 'corretor' && request.resource.data.cargo == 'corretor'
+            && resource.data.equipeId in p().equipes && request.resource.data.equipeId in p().equipes);
+      allow delete: if admin();
+
+      function conviteOk() {
+        let code = request.resource.data.codigo;
+        let cpath = /databases/$(database)/documents/convites/$(code);
+        let c = get(cpath).data;
+        return code is string && exists(cpath)
+          && request.resource.data.cid == c.cid
+          && request.resource.data.cargo == c.cargo
+          && request.resource.data.equipeId == c.equipeId
+          && request.resource.data.equipes == c.equipes
+          && request.resource.data.ativo == true
+          && (c.email == '' || c.email == meuEmail());
+      }
+    }
+
+    // Convites de primeiro acesso (o código é o segredo)
+    match /convites/{code} {
+      allow get: if signed();
+      allow list: if admin();
+      allow create, update: if admin()
+        || (gerente() && request.resource.data.cargo == 'corretor' && request.resource.data.equipeId in p().equipes);
+      allow delete: if admin() || gerente()
+        || (signed() && getAfter(/databases/$(database)/documents/perfis/$(request.auth.uid)).data.get('codigo', '') == code);
+    }
+
+    // Cadastro de usuários
+    match /corretores/{cid} {
+      allow read: if ativo();
+      allow create: if admin() || (gerente() && soCorretorDaEquipe(request.resource.data));
+      allow update: if admin()
+        || (gerente() && soCorretorDaEquipe(resource.data) && soCorretorDaEquipe(request.resource.data))
+        || ativacao()
+        || (signed() && resource.data.get('uid', '') == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nome', 'apelido', 'telefone', 'foto']));
+      allow delete: if admin();
+
+      function ativacao() {
+        return signed()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid', 'convite', 'ativadoEm'])
+          && request.resource.data.uid == request.auth.uid
+          && resource.data.get('uid', '') == ''
+          && getAfter(/databases/$(database)/documents/perfis/$(request.auth.uid)).data.cid == cid;
+      }
+    }
+
+    match /equipes/{id} {
+      allow read: if ativo();
+      allow write: if admin();
+    }
+
+    match /config/{id} {
+      allow read: if ativo();
+      allow write: if admin()
+        || (id == 'geral' && gerente() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['idx']));
+    }
+
+    match /locks/{id} {
+      allow read, write: if ativo();
+    }
+
+    // Arquivos (book, fotos, documentos) guardados no próprio banco, em partes
+    match /arquivos/{id} {
+      allow read, create: if ativo();
+      allow update, delete: if admin() || (ativo() && resource.data.uid == request.auth.uid);
+      match /p/{n} {
+        allow read, create, delete: if ativo();
+      }
+    }
+
+    // Etiquetas: qualquer usuário cria; nome repetido é bloqueado (o id é o nome normalizado)
+    match /etiquetas/{id} {
+      allow read: if ativo();
+      allow create: if ativo() && request.resource.data.n is string && request.resource.data.n.size() <= 40;
+      allow update, delete: if admin();
+    }
+
+    match /imoveis/{id} {
+      allow read, create, update: if ativo();
+      allow delete: if admin();
+    }
+
+    match /bolsao/{id} {
+      allow read, write: if ativo();
+    }
+
+    match /vendas/{id} {
+      allow read: if admin() || gerente();
+      allow write: if admin();
+    }
+
+    match /lancamentos/{id} {
+      // Fluxo de caixa e despesas: só proprietário e diretor
+      allow read, write: if admin();
+    }
+
+    // Formato antigo (só leitura da diretoria)
+    match /leads/{id} { allow read, write: if admin(); }
+    match /tarefas/{id} { allow read, write: if admin(); }
+
+    // Pedido de acesso e disponibilidade (documento do próprio usuário)
+    match /cart/{key} {
+      allow read: if admin() || gerente() || (signed() && request.auth.uid == key);
+      allow write: if admin() || (signed() && request.auth.uid == key);
+
+      // Carteira de cada corretor: leads, tarefas e espelho de comissões
+      match /{col}/{doc} {
+        allow read: if admin() || meu(key) || daEquipe(key) || (key == '_sem' && gerente());
+        allow write: if col != 'comissoes' && (admin() || meu(key) || daEquipe(key) || (key == '_sem' && gerente()));
+        allow write: if col == 'comissoes' && admin();
+      }
+    }
+  }
+}

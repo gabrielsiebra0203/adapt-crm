@@ -1,0 +1,30 @@
+# Credenciais e configurações locais
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*serviceAccount*.json
+.firebase/
+.firebaserc
+
+# Documentação privada
+COMO-PUBLICAR.txt
+
+# Dependências
+node_modules/
+
+# Editores
+.vscode/
+.idea/
+.cursor/
+
+# Arquivos temporários
+*.log
+*.tmp
+*.bak
+__pycache__/
+
+# Sistema operacional
+.DS_Store
+Thumbs.db
